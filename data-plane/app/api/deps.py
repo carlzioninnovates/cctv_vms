@@ -8,7 +8,11 @@ from app.core.config import settings
 
 async def require_hmac(request: Request) -> None:
     body = await request.body()
-    if not security.verify(settings().hmac_secret, request.headers.get("x-vms-signature"), body):
+    target = (request.scope.get("raw_path") or request.url.path.encode()).decode("latin-1")   # path as sent
+    if qs := request.scope.get("query_string", b""):
+        target += "?" + qs.decode("latin-1")
+    if not security.verify(settings().hmac_secret, request.headers.get("x-vms-signature"),
+                           request.method, target, body):
         raise HTTPException(status_code=401, detail="bad signature")
 
 

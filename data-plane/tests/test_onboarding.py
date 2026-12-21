@@ -294,3 +294,18 @@ def test_issued_cert_passes_strict_x509_verification(tmp_path):
     except FileNotFoundError:
         pytest.skip("openssl CLI not installed")
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+async def test_signature_cannot_be_replayed_on_another_endpoint(dp):
+    """A signed empty-body request must not authorize a different method/path (e.g. deleting credentials)."""
+    from tests.conftest import SECRET
+    from app.core import security
+
+    r = await signed(dp.client, "POST", "/internal/credentials", {"username": "admin", "password": "p@ss"})
+    ref = r.json()["credential_ref"]
+    sig = security.sign(SECRET, int(time.time()), "GET", "/internal/nvrs/1/health", b"")
+    r = await dp.client.request("DELETE", f"/internal/credentials/{ref}",
+                                headers={"X-VMS-Signature": sig})
+    assert r.status_code == 401
+    r = await signed(dp.client, "DELETE", f"/internal/credentials/{ref}")
+    assert r.status_code == 204

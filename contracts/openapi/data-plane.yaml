@@ -4,8 +4,10 @@ info:
   version: 0.1.0
   description: |
     Called only by control-plane (Laravel) on the private network.
-    Every request is signed: header `X-VMS-Signature: t=<unix>,v1=<hex hmac-sha256>`
-    over `"<t>.<raw body>"` with the shared secret. Requests older than 300 s are rejected.
+    Every request is signed: header `X-VMS-Signature: t=<unix>,v2=<hex hmac-sha256>`
+    over `"<t>.<METHOD>.<target>.<raw body>"` with the shared secret, where <target> is the
+    request path plus `?query` if any, as sent. Requests older than 300 s are rejected,
+    as is the old v1 format (which signed only `"<t>.<raw body>"`).
 servers:
   - url: http://data-plane:8000
 security:

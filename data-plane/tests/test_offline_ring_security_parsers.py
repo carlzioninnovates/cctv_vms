@@ -47,22 +47,35 @@ def test_ring_is_stable_and_moves_few_keys():
 
 
 # ---- HMAC (vector produced by the PHP DataPlaneClient::sign) ----
-PHP = "t=1762761600,v1=b076af70dea279c9b7c811da6e6dd7ef7cb695de79bd2f57bd5ab689e67469db"
+PHP = "t=1762761600,v2=5a9599e7f59feca3828c36fa3a64d7095e8c81136e3dbada298fe3f086bafb67"
+LIVE = "/internal/nvrs/1/channels/1/live"
 
 
 def test_hmac_matches_php():
     body = b'{"stream":"sub"}'
-    assert security.sign("s3cret", 1762761600, body) == PHP
-    assert security.verify("s3cret", PHP, body, now=1762761600 + 10)
+    assert security.sign("s3cret", 1762761600, "POST", LIVE, body) == PHP
+    assert security.verify("s3cret", PHP, "POST", LIVE, body, now=1762761600 + 10)
 
 
 def test_hmac_rejects_tamper_replay_garbage():
     body = b'{"stream":"sub"}'
-    assert not security.verify("s3cret", PHP, b'{"stream":"main"}', now=1762761600)
-    assert not security.verify("s3cret", PHP, body, now=1762761600 + 301)
-    assert not security.verify("wrong", PHP, body, now=1762761600)
-    assert not security.verify("s3cret", "nonsense", body)
-    assert not security.verify("s3cret", None, body)
+    assert not security.verify("s3cret", PHP, "POST", LIVE, b'{"stream":"main"}', now=1762761600)
+    assert not security.verify("s3cret", PHP, "POST", LIVE, body, now=1762761600 + 301)
+    assert not security.verify("wrong", PHP, "POST", LIVE, body, now=1762761600)
+    assert not security.verify("s3cret", "nonsense", "POST", LIVE, body)
+    assert not security.verify("s3cret", None, "POST", LIVE, body)
+
+
+def test_hmac_bound_to_method_and_path():
+    body = b'{"stream":"sub"}'
+    assert not security.verify("s3cret", PHP, "DELETE", LIVE, body, now=1762761600)
+    assert not security.verify("s3cret", PHP, "POST", "/internal/nvrs/2/channels/1/live", body, now=1762761600)
+    assert not security.verify("s3cret", PHP, "POST", LIVE + "?x=1", body, now=1762761600)
+
+
+def test_hmac_v1_format_rejected():
+    v1 = "t=1762761600,v1=b076af70dea279c9b7c811da6e6dd7ef7cb695de79bd2f57bd5ab689e67469db"
+    assert not security.verify("s3cret", v1, "POST", LIVE, b'{"stream":"sub"}', now=1762761600)
 
 
 # ---- vendor parsers ----

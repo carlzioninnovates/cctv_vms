@@ -58,6 +58,6 @@ async def dp(monkeypatch):
 
 async def signed(client, method, path, payload=None):
     body = b"" if payload is None else json.dumps(payload).encode()
-    sig = security.sign(SECRET, int(time.time()), body)
+    sig = security.sign(SECRET, int(time.time()), method, path, body)
     return await client.request(method, path, content=body,
                                 headers={"X-VMS-Signature": sig, "Content-Type": "application/json"})

@@ -207,12 +207,15 @@ class OnboardingTest extends TestCase
             $this->assertStringNotContainsString('Sup3r$ecret!', json_encode(DB::table($table)->get()));
         }
 
-        // Every data-plane call is HMAC-signed
+        // Every data-plane call is HMAC-signed over method + path + body
         Http::assertSent(function (Request $req) {
             [$t, $v] = explode(',', $req->header('X-VMS-Signature')[0]);
             $ts = (int) substr($t, 2);
+            $uri = $req->toPsrRequest()->getUri();
+            $target = $uri->getPath().($uri->getQuery() !== '' ? '?'.$uri->getQuery() : '');
+            $message = $ts.'.'.$req->method().'.'.$target.'.'.$req->body();
 
-            return substr($v, 3) === hash_hmac('sha256', $ts.'.'.$req->body(), self::SECRET);
+            return str_starts_with($v, 'v2=') && substr($v, 3) === hash_hmac('sha256', $message, self::SECRET);
         });
         Http::assertSent(fn (Request $req) => str_ends_with($req->url(), '/expose')
             && $req['ports'] === [['port' => 80, 'kind' => 'http'], ['port' => 554, 'kind' => 'rtsp']]);
