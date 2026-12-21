@@ -267,3 +267,30 @@ async def test_tunnels_restored_after_reenrollment(dp):
     await dp.client.post("/agent/heartbeat", json={"uptime_s": 18}, headers=agent_headers(new["fingerprint"]))
     r = await dp.client.get("/agent/commands?wait=1", headers=agent_headers(new["fingerprint"]))
     assert r.status_code == 204
+
+
+def test_issued_cert_passes_strict_x509_verification(tmp_path):
+    """Python 3.13+ verifies with VERIFY_X509_STRICT by default: issued certs need key identifiers (AKI/SKI)."""
+    import subprocess
+
+    from app.core.ca import AgentCA
+
+    ca = AgentCA.generate()
+    key = ec.generate_private_key(ec.SECP256R1())
+    csr = (x509.CertificateSigningRequestBuilder()
+           .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "ignored")]))
+           .sign(key, hashes.SHA256()))
+    issued = ca.sign_csr(csr.public_bytes(serialization.Encoding.PEM).decode(), "agent-strict")
+    leaf = x509.load_pem_x509_certificate(issued.cert_pem.encode())
+    leaf.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
+    leaf.extensions.get_extension_for_class(x509.SubjectKeyIdentifier)
+    ca.cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier)
+
+    (tmp_path / "ca.pem").write_text(issued.ca_pem)
+    (tmp_path / "leaf.pem").write_text(issued.cert_pem)
+    try:
+        r = subprocess.run(["openssl", "verify", "-x509_strict", "-CAfile", tmp_path / "ca.pem", tmp_path / "leaf.pem"],
+                           capture_output=True, text=True)
+    except FileNotFoundError:
+        pytest.skip("openssl CLI not installed")
+    assert r.returncode == 0, r.stdout + r.stderr
